@@ -159,6 +159,7 @@ nav.tabs .n.hot{background:var(--strong);color:#fff}
 </header>
 
 <div class="wrap">
+  <div class="banner info" id="updBar" style="cursor:pointer" data-update="1">有新版本，點這裡更新</div>
   <div class="banner" id="banner"></div>
   <div class="banner info" id="installTip"></div>
   <div class="strip" id="strip"></div>
@@ -181,6 +182,7 @@ nav.tabs .n.hot{background:var(--strong);color:#fff}
 
 <script>
 'use strict';
+const APP_VER = '2026.12.06-1'; // 每次發布都改，App 會比對 version.txt 自動提示更新
 const API = 'https://fapi.binance.com';
 const DEFAULTS = { mainVol: 20, watchVol: 5, interval: 5, alertMin: 5, notifyDrop: true, notifyBreakout: true, notifySetup: true, setupMin: 6, notifyDump: true, dumpPct: 5, notifyNews: true, notifyNewsAll: false, notifyMacro: true, ver: 6,  redUp: false, wake: false, tradfi: true, tgToken: '', tgChat: '', watchlist: [] };
 function loadSettings() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('bnRadarSettings') || '{}')); } catch (e) { return Object.assign({}, DEFAULTS); } }
@@ -797,6 +799,7 @@ function openSettings() {
     <div class="row" style="border:0"><label><small>Token 向 @BotFather 申請；先傳一則訊息給你的 bot，再用 @userinfobot 查 Chat ID。設定只存在這支手機的瀏覽器裡。</small></label><button class="btn" id="tgTest">測試</button></div>
     <button class="btn primary" id="saveBtn" style="width:100%;margin-top:8px">儲存</button>
     <button class="btn" data-glossary="1" style="width:100%;margin-top:8px">名詞解釋（所有術語）</button>
+    <button class="btn" data-checkupd="1" style="width:100%;margin-top:8px">檢查更新（目前版本 ${APP_VER}）</button>
     <div class="help"><b>加到主畫面</b><br>iPhone：用 Safari 打開 → 下方「分享」→「加入主畫面」。<br>Android：用 Chrome 打開 → 右上「⋮」→「加到主畫面」或「安裝應用程式」。<br>從主畫面打開就像 App 一樣全螢幕，iPhone 也要這樣才能收系統通知。</div>`;
   openSheet(h, 'settings');
 }
@@ -835,8 +838,10 @@ function isStandalone() { return window.matchMedia('(display-mode: standalone)')
 /* ---------- 事件 ---------- */
 document.addEventListener('click', (e) => {
   if (glossOpen()) { closeGloss(); return; } // 說明卡開著時，點哪裡都是關掉它
-  const t = e.target.closest('[data-term],[data-nch],[data-nmore],[data-coin],a.nlink,.news,[data-tab],[data-star],[data-closesheet],[data-glossary],.coin,#saveBtn,#notifBtn,#tgTest');
+  const t = e.target.closest('[data-update],[data-checkupd],[data-term],[data-nch],[data-nmore],[data-coin],a.nlink,.news,[data-tab],[data-star],[data-closesheet],[data-glossary],.coin,#saveBtn,#notifBtn,#tgTest');
   if (!t || t.classList.contains('nlink')) return;
+  if (t.dataset.update) return doUpdate();
+  if (t.dataset.checkupd) return checkUpdate(true);
   if (t.dataset.term) return showGloss(t.dataset.term);
   if (t.dataset.nch) { if (t.dataset.nch === '__watch') state.newsOnlyWatch = !state.newsOnlyWatch; else { state.newsOnlyWatch = false; state.newsCh = t.dataset.nch; } return loadNews(); }
   if (t.dataset.nmore) return loadNews(true);
@@ -879,6 +884,7 @@ document.addEventListener('visibilitychange', () => {
   applyWake();
   if (!state.scanning && Date.now() >= state.nextScan - 5000) scan(); // 從背景回來就補掃
   pollNews();
+  checkUpdate();
 });
 
 if (isIOS() && !isStandalone()) {
@@ -1037,6 +1043,25 @@ async function loadCoinNews(r) {
 }
 setInterval(pollNews, 30e3);
 setTimeout(pollNews, 1500);
+
+/* ---------- 新版本檢查：加到主畫面的 App 沒有重新整理鍵，所以自己檢查 ---------- */
+async function checkUpdate(manual) {
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (v && v !== APP_VER) {
+      if (manual || !state.updShown) { state.updShown = true; $('updBar').style.display = 'block'; }
+    } else if (manual) toast('g', '已經是最新版', `版本 ${APP_VER}`, 3000);
+  } catch (e) {}
+}
+async function doUpdate() {
+  try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((g) => g.update().catch(() => {}))); } catch (e) {}
+  try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
+  location.reload();
+}
+setInterval(checkUpdate, 10 * 60e3);
+setTimeout(checkUpdate, 3000);
 
 /* ---------- 上次結果快取：打開 App 先顯示上次掃描，不用等 ---------- */
 function saveCache() {
