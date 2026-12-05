@@ -249,6 +249,8 @@ function timeStr(t) { return new Date(t).toLocaleTimeString('zh-TW', { hour12: f
 /* 判斷是不是股票、商品等傳統金融合約：幣安的欄位寫法不一定，所以多種線索一起看 */
 const TRADFI_STOCK = new Set('TSLA NVDA AAPL MSFT AMZN GOOGL GOOG META NFLX AMD INTC COIN HOOD MSTR PLTR CRCL CIRCL ORCL AVGO TSM BABA SMCI ARM MU UBER SHOP SNOW PYPL DIS JPM BAC GS V MA WMT COST KO PEP NKE XOM CVX SPY QQQ IWM DIA GLD SLV TLT USO UNG ARKK SOXL TQQQ MCD IBM CRM ADBE SBUX BA GME AMC RIVN LCID NIO XPEV LI PDD JD BIDU SQ RBLX ABNB DASH ZM'.split(' '));
 const TRADFI_CMDTY = new Set('XAU XAG XPT XPD XCU COPPER GOLD SILVER WTI BRENT OIL CL NATGAS NG'.split(' '));
+/* 埋伏不看的幣：黃金代幣、穩定幣，波動太低、蓄力也噴不起來 */
+const SETUP_SKIP = new Set('PAXG XAUT USDC FDUSD TUSD USDP USDE USD1 RLUSD PYUSD DAI EURI'.split(' '));
 function tradfiKind(s) {
   const ut = String(s.underlyingType || '').toUpperCase();
   const sub = (Array.isArray(s.underlyingSubType) ? s.underlyingSubType : [s.underlyingSubType || '']).join(' ');
@@ -356,7 +358,7 @@ function analyze(t, k, fund) {
   r.supports = [r.E21L, r.E55L, r.swingLow, r.low24].filter((v) => isFinite(v) && v < p * 0.998).sort((a, b) => b - a).slice(0, 2);
 
   /* ---- 值得埋伏：波動收斂、貼近壓力、趨勢沒壞、還沒噴 ---- */
-  if (n >= 80 && !r.kind) { // 埋伏只找虛擬幣，不含股票、商品合約
+  if (n >= 80 && !r.kind && !SETUP_SKIP.has(r.base.toUpperCase())) { // 埋伏只找虛擬幣，不含股票、商品合約和波動太低的錨定幣
     const bbw = [];
     for (let i = 19; i < n; i++) {
       const w = closes.slice(i - 19, i + 1), m = sum(w) / 20;
